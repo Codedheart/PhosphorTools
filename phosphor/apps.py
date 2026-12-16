@@ -51,6 +51,16 @@ _WATCH_ICON = ("###########",          # screen with a play button: stream viewe
                "###########",
                "...#####...")
 
+_LOOT_ICON = ("....###....",           # tied loot bag with a coin: kills & drops
+              ".....#.....",
+              "...#####...",
+              "..#.....#..",
+              ".#...#...#.",
+              "#...###...#",
+              "#....#....#",
+              "#.........#",
+              ".#########.")
+
 APPS: list[AppSpec] = [
     AppSpec("xp", "Phosphor XP", "Codedheart/PhosphorXP", "PhosphorXP-windows.zip", "PhosphorXP.exe",
             _XP_ICON, "EXP / hour overlay"),
@@ -58,6 +68,8 @@ APPS: list[AppSpec] = [
             "PhosphorCount.exe", _COUNT_ICON, "Boss respawn timers"),
     AppSpec("watch", "PhosphorWatch", "Codedheart/PhosphorWatch", "PhosphorWatch-windows.zip",
             "PhosphorWatch.exe", _WATCH_ICON, "Twitch stream viewer"),
+    AppSpec("loot", "Phosphor Loot", "Codedheart/PhosphorLoot", "PhosphorLoot-windows.zip",
+            "PhosphorLoot.exe", _LOOT_ICON, "Kills & drops counter (beta)"),
 ]
 
 BY_ID = {a.id: a for a in APPS}
