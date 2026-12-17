@@ -22,7 +22,8 @@ ASSETS = Path(__file__).parent / "assets"
 KEY = "#FE01FD"           # see-through colour (never used by any palette); clicks pass through it
 POLL_MS = 600             # how often app states are refreshed
 COLLAPSE_MS = 1600        # menu folds away this long after the mouse leaves it
-UPDATE_CHECK_MS = 6 * 3600 * 1000
+UPDATE_CHECK_MS = 3600 * 1000     # look for a newer launcher and newer apps hourly
+FRESH_SEC = 600                   # a click to start an app re-checks GitHub if the last look is older
 DRAG_PX = 5
 
 # 9x9 hub glyph: dots in a ring around a centre dot
@@ -75,6 +76,12 @@ class App:
         self._menu_open = False
         self._closing = False
         self.update_rel: updater.Release | None = None
+        self.latest: dict[str, updater.Release] = {}   # app id -> newest release seen on GitHub
+        self.latest_at: dict[str, float] = {}          # app id -> when we last looked
+        self.updating: set[str] = set()                # app ids being updated (not first installs)
+        self.tried: dict[str, str] = {}                # app id -> tag we already tried, so a failure doesn't loop
+        self.starting: set[str] = set()                # app ids waiting on a check before they start
+        self.start_after: set[str] = set()             # app ids to start once their update is done
         self.update_busy: str | None = None
         self.dialog = None
 
@@ -109,6 +116,7 @@ class App:
         self.root.after(POLL_MS, self._poll_loop)
         self.root.after(2000, self._keep_on_top)
         self.root.after(5000, self._auto_check)
+        self.root.after(3000, self._check_apps_loop)
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self._report_last_update()
 
@@ -360,6 +368,17 @@ class App:
             self._install(app, then_start=True)
             return
         self.mgr.scan()
+        if (self.cfg.get("update_apps", True) and self.mgr.state(app, True) == STOPPED
+                and app.id not in self.starting):
+            # about to start it: make sure it's the latest first (a quick look if ours is stale)
+            if installer.needs_update(app, self.latest.get(app.id)):
+                self._update(app, then_start=True)
+                return
+            if time.monotonic() - self.latest_at.get(app.id, -1e9) > FRESH_SEC:
+                self.starting.add(app.id)
+                self._check_app(app, then_start=True)
+                self._render()
+                return
         try:
             did = self.mgr.toggle(app, installer.exe_path(app))
         except OSError:
@@ -370,13 +389,51 @@ class App:
         self.root.after(250, self._poll)
         self._render()
 
-    def _install(self, app: AppSpec, then_start: bool) -> None:
+    # ----------------------------------------------------------- app updates
+    def _check_apps_loop(self) -> None:
+        if self._closing:
+            return
+        self.root.after(UPDATE_CHECK_MS, self._check_apps_loop)
+        if self.cfg.get("update_apps", True):
+            for app in APPS:
+                if installer.installed(app):
+                    self._check_app(app, then_start=False)
+
+    def _check_app(self, app: AppSpec, then_start: bool) -> None:
+        def work():
+            try:
+                rel = updater.latest_release(repo=app.repo, asset=app.asset)
+            except Exception:
+                rel = None                                 # offline: try again next time
+            self.q.put(("app_latest", app.id, rel, then_start))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update(self, app: AppSpec, then_start: bool) -> None:
+        rel = self.latest.get(app.id)
+        self.tried[app.id] = rel.tag if rel else ""
+        self.updating.add(app.id)
+        if then_start:
+            self.start_after.add(app.id)
+        self._install(app, then_start, latest=lambda: rel)
+
+    def _update_closed_apps(self) -> None:
+        """Newer release out and the app isn't running: install it now, quietly."""
+        if not self.cfg.get("update_apps", True):
+            return
+        for app in APPS:
+            rel = self.latest.get(app.id)
+            if (app.id not in self.installing and app.id not in self.starting
+                    and self.states.get(app.id) == STOPPED and installer.needs_update(app, rel)
+                    and self.tried.get(app.id) != rel.tag):
+                self._update(app, then_start=False)
+
+    def _install(self, app: AppSpec, then_start: bool, latest=None) -> None:
         self.installing[app.id] = 0.0
         self.errors.pop(app.id, None)
 
         def work():
             try:
-                exe = installer.install(app, progress=lambda f: self.q.put(("progress", app.id, f)))
+                exe = installer.install(app, progress=lambda f: self.q.put(("progress", app.id, f)), latest=latest)
                 self.q.put(("installed", app.id, exe, then_start))
             except updater.UpdateError as e:
                 self.q.put(("install_failed", app.id, str(e)))
@@ -409,6 +466,7 @@ class App:
         try:
             self._drain()
             self._poll()
+            self._update_closed_apps()
         except Exception:
             self._log_exc(*sys.exc_info())
         finally:
@@ -425,9 +483,27 @@ class App:
             if kind == "progress":
                 if msg[1] in self.installing:
                     self.installing[msg[1]] = msg[2]
+            elif kind == "app_latest":
+                _k, app_id, rel, then_start = msg
+                if rel is not None:
+                    self.latest[app_id] = rel
+                    self.latest_at[app_id] = time.monotonic()
+                if then_start and app_id in self.starting:
+                    self.starting.discard(app_id)
+                    app = next(a for a in APPS if a.id == app_id)
+                    if installer.needs_update(app, rel):
+                        self._update(app, then_start=True)
+                    else:
+                        try:
+                            self.mgr.start(installer.exe_path(app))
+                        except OSError:
+                            self.errors[app_id] = ("COULDN'T START IT", time.monotonic() + 5)
+                        self.root.after(250, self._poll)
             elif kind == "installed":
                 _k, app_id, exe, then_start = msg
                 self.installing.pop(app_id, None)
+                self.updating.discard(app_id)
+                self.start_after.discard(app_id)
                 if then_start:
                     try:
                         self.mgr.start(exe)
@@ -435,6 +511,16 @@ class App:
                         self.errors[app_id] = ("COULDN'T START IT", time.monotonic() + 5)
             elif kind == "install_failed":
                 self.installing.pop(msg[1], None)
+                if msg[1] in self.updating:            # the old copy is still there: carry on with it
+                    self.updating.discard(msg[1])
+                    self.errors[msg[1]] = (f"UPDATE FAILED: {msg[2]}"[:40], time.monotonic() + 8)
+                    if msg[1] in self.start_after:
+                        self.start_after.discard(msg[1])
+                        try:
+                            self.mgr.start(installer.exe_path(next(a for a in APPS if a.id == msg[1])))
+                        except OSError:
+                            pass
+                    continue
                 self.errors[msg[1]] = (msg[2], time.monotonic() + 8)
                 self.toggle_menu(True)
             elif kind == "checked":
@@ -501,10 +587,13 @@ class App:
         av = tk.BooleanVar(value=bool(self.cfg.get("auto_update", True)))
         m.add_checkbutton(label="Check for updates automatically", variable=av,
                           command=lambda: self.set_cfg("auto_update", not self.cfg.get("auto_update", True)))
+        uv = tk.BooleanVar(value=bool(self.cfg.get("update_apps", True)))
+        m.add_checkbutton(label="Keep apps updated (while they're closed)", variable=uv,
+                          command=lambda: self.set_cfg("update_apps", not self.cfg.get("update_apps", True)))
         m.add_command(label="Open settings folder", command=lambda: self._open(data_dir()))
         m.add_separator()
         m.add_command(label="Exit (apps keep running)", command=self.quit)
-        self._menu_vars = (ov, tv, sv, av)
+        self._menu_vars = (ov, tv, sv, av, uv)
         self._menu_open = True
         self._cancel_collapse()
         self.tip.hide()
@@ -691,7 +780,13 @@ class Tip:
         if err:
             return a.name.upper(), err[0], "late"
         if a.id in app.installing:
-            return a.name.upper(), f"INSTALLING {int(app.installing[a.id] * 100)}%", "warn"
+            verb = "UPDATING" if a.id in app.updating else "INSTALLING"
+            return a.name.upper(), f"{verb} {int(app.installing[a.id] * 100)}%", "warn"
+        if a.id in app.starting:
+            return a.name.upper(), "checking for updates...", "warn"
+        rel = app.latest.get(a.id)
+        if st in (VISIBLE, HIDDEN) and installer.needs_update(a, rel) and app.cfg.get("update_apps", True):
+            return a.name.upper(), f"{rel.tag} out - installs when you close it", "warn"
         what = {VISIBLE: "running - click to hide", HIDDEN: "hidden - click to show",
                 STOPPED: "click to start", NOT_INSTALLED: "click to install"}[st]
         return a.name.upper(), f"{a.blurb} - {what}" if a.blurb else what, "mid"

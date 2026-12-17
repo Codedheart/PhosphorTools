@@ -1,7 +1,9 @@
 """Install the apps from their GitHub releases into %LOCALAPPDATA%\\PhosphorTools\\apps\\<id>.
 
-That folder always belongs to the user, so each app's own auto-updater can keep it current
-afterwards; the launcher only does the first install (and "Reinstall latest" from its menu).
+That folder always belongs to the user. The launcher keeps the apps up to date too: when a
+newer release is out it installs it while the app is closed (never under a running app), so
+an app always starts on the latest version. Each app's own updater writes the tag it
+installed into .phosphor-tools.json, so the launcher knows what's there.
 """
 from __future__ import annotations
 
@@ -42,6 +44,14 @@ def installed_tag(app: AppSpec) -> str | None:
         return json.loads((folder(app) / ".phosphor-tools.json").read_text(encoding="utf-8")).get("tag")
     except (OSError, ValueError):
         return None
+
+
+def needs_update(app: AppSpec, rel) -> bool:
+    """Is ``rel`` (a Release, or None) newer than the installed copy, and downloadable?"""
+    if rel is None or not rel.asset_url or not installed(app):
+        return False
+    mine = updater.parse_version(installed_tag(app))
+    return mine is None or updater.is_newer(rel.version, mine)
 
 
 def install(app: AppSpec, progress=lambda frac: None, latest=None) -> Path:

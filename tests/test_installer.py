@@ -50,3 +50,16 @@ def test_failed_download_keeps_the_old_copy(root):
 def test_no_release():
     with pytest.raises(UpdateError, match="NO PHOSPHOR COUNT RELEASE"):
         installer.install(APP, latest=lambda: None)
+
+
+def test_needs_update_compares_with_the_installed_tag(root):
+    rel = make_zip(root / "a.zip")                              # v1.5
+    assert not installer.needs_update(APP, rel)                 # not installed: that's an install, not an update
+    installer.install(APP, latest=lambda: rel)
+    assert not installer.needs_update(APP, rel)
+    newer = make_zip(root / "b.zip", b"exe-v2")
+    newer.tag, newer.version = "v1.6", (1, 6)
+    assert installer.needs_update(APP, newer)
+    newer.asset_url = None                                      # release still building
+    assert not installer.needs_update(APP, newer)
+    assert not installer.needs_update(APP, None)                # offline

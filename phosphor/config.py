@@ -26,6 +26,7 @@ DEFAULTS: dict = {
     "opacity": 0.95,
     "theme": "green",             # see phosphor/themes.py
     "auto_update": True,          # check GitHub for a newer launcher at startup / every few hours
+    "update_apps": True,          # install newer releases of the apps while they're closed
     "hidden": {},                 # app id -> {"pid": n, "hwnds": [...]}: windows we hid, to restore
 }
 

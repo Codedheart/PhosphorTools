@@ -33,9 +33,13 @@ You don't need to download the apps separately: the launcher installs them.
 - Hiding an app doesn't close it: timers keep counting, streams keep playing. **Exit** on the
   launcher shows any hidden apps again (it never leaves them stuck invisible), and the apps keep running.
 - Apps started some other way (e.g. from their own zip folder) are recognised and can be hidden too.
-- Apps are installed in `%LOCALAPPDATA%\PhosphorTools\apps`, a folder that always belongs to you, so
-  each app's own auto-updater keeps it current. **Reinstall** in the right-click menu fetches the
-  latest version if one ever gets stuck.
+- Apps are installed in `%LOCALAPPDATA%\PhosphorTools\apps`, a folder that always belongs to you.
+- **The launcher keeps them updated.** Once an hour it checks each app on GitHub. If a newer
+  version is out and the app is closed, it installs it right then. If the app is running, the
+  app's hover says so and the update goes in as soon as you close it, so nothing you're in the
+  middle of is interrupted. Clicking an app to start it also makes sure it's on the latest version
+  first. Turn this off with right-click > **Keep apps updated**. **Reinstall** in the menu fetches
+  the latest version if one ever gets stuck.
 - The launcher updates itself the same way the apps do (right-click > **Check for updates**).
 
 Settings are in `%APPDATA%\PhosphorTools\config.json`.
