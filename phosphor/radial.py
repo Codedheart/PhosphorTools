@@ -57,22 +57,22 @@ def fan(cx: float, cy: float, n: int, item_r: float, area: Area, gap: float = 6,
 
     Buttons are spaced evenly along an arc centred on the 'away from the edges' direction. If they
     don't all fit on screen, the arc is turned a little at a time, then pushed further out, until
-    they do. Returns (positions in order, radius used).
+    they do, so they always sit as close to the hub as they can. Returns (positions in order, radius used).
     """
     if n <= 0:
         return [], 0.0
-    radius = base_radius or max(item_r * 2.6, (2 * item_r + gap) * n / math.pi)
+    radius = base_radius or item_r * 2.6
     want = away_angle(cx, cy, area)
     best = None
-    sx, sy = _near_edges(cx, cy, radius * 1.25 + item_r, area)
+    sx, sy = _near_edges(cx, cy, radius * 1.6 + item_r, area)
     if sx or sy:                                 # aim straight between the walls we're near
         want = math.degrees(math.atan2(sy, sx)) if (sx and sy) else (0 if sx > 0 else 180 if sx < 0 else
                                                                       (90 if sy > 0 else -90))
-    for grow in range(0, 13):                    # push out up to ~3x if needed
-        rad = radius * (1 + 0.15 * grow)
+    for grow in range(0, 60):                    # push out up to ~4x if needed
+        rad = radius * (1 + 0.05 * grow)
         # angle between neighbours so buttons don't touch at this radius
         step = math.degrees(2 * math.asin(min(1.0, (2 * item_r + gap) / (2 * rad))))
-        if n > 1 and step * (n - 1) > 300:       # would wrap all the way round
+        if n > 1 and step * (n - 1) > 185:       # half a turn at most: a fan, not a ring
             continue
         for turn in (0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 120, -120,
                      150, -150, 180):

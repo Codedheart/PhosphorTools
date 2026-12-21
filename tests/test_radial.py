@@ -79,3 +79,10 @@ def test_hub_dragged_right_into_the_corner_of_a_small_laptop_screen():
     for n in range(1, 7):
         pts, _ = fan(1366 - 26, 728 - 26, n, 26, small)
         assert inside(pts, small, 26) and all(x <= 1340 and y <= 702 for x, y in pts), n
+
+
+@pytest.mark.parametrize("hub", [(960, 520), (960, 30), (1890, 520), (1800, 960)])
+def test_four_apps_sit_close_to_the_hub(hub):
+    r, hub_r, gap = 22, 19, 4
+    _pts, rad = fan(*hub, 4, r, SCREEN, gap=gap, base_radius=hub_r + r + gap)
+    assert hub_r + r + gap <= rad <= (hub_r + r + gap) * 1.15

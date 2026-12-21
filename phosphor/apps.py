@@ -20,6 +20,8 @@ class AppSpec:
     exe: str           # program inside the zip
     icon: tuple        # pixel art, see above
     blurb: str = ""    # one line, shown on hover
+    data: str = ""     # its settings folder in %APPDATA%: where it will open, and its palette
+    sized: bool = False    # its settings hold a window size as well, all in unscaled pixels
 
 
 _XP_ICON = (".##.##.####.",          # "XP": EXP per hour (blank left column: the P is light on
@@ -67,13 +69,13 @@ _LOOT_ICON = ("...##.##...",          # round, tied loot bag with a coin: kills 
 
 APPS: list[AppSpec] = [
     AppSpec("xp", "Phosphor XP", "Codedheart/PhosphorXP", "PhosphorXP-windows.zip", "PhosphorXP.exe",
-            _XP_ICON, "EXP / hour overlay"),
+            _XP_ICON, "EXP / hour overlay", "PhosphorXP"),
     AppSpec("count", "Phosphor Count", "Codedheart/PhosphorCount", "PhosphorCount-windows.zip",
-            "PhosphorCount.exe", _COUNT_ICON, "Boss respawn timers"),
+            "PhosphorCount.exe", _COUNT_ICON, "Boss respawn timers", "PhosphorCount"),
     AppSpec("watch", "PhosphorWatch", "Codedheart/PhosphorWatch", "PhosphorWatch-windows.zip",
-            "PhosphorWatch.exe", _WATCH_ICON, "Twitch stream viewer"),
+            "PhosphorWatch.exe", _WATCH_ICON, "Twitch stream viewer", "PhosphorWatch", sized=True),
     AppSpec("loot", "Phosphor Loot", "Codedheart/PhosphorLoot", "PhosphorLoot-windows.zip",
-            "PhosphorLoot.exe", _LOOT_ICON, "Kills & drops counter (beta)"),
+            "PhosphorLoot.exe", _LOOT_ICON, "Kills & drops counter (beta)", "PhosphorLoot"),
 ]
 
 BY_ID = {a.id: a for a in APPS}

@@ -28,6 +28,10 @@ You don't need to download the apps separately: the launcher installs them.
 | Drag the circle | Move it anywhere (it remembers where) |
 | Right-click the circle | Apps (install / reinstall, open the apps folder), opacity, color palette, start with Windows, updates, exit |
 
+- While an app is starting, a small loading card shows where its window is about to open, in that
+  app's own colors: XP's letters fill up, Count's skull wakes up, Watch tunes in through static and
+  coins drop into Loot's bag. It says whether it's checking for updates, downloading or starting,
+  and clicks go straight through it.
 - The menu folds away by itself a moment after the mouse leaves it.
 - A filled dot under an app means it's running; a hollow dot means it's running but hidden.
 - Hiding an app doesn't close it: timers keep counting, streams keep playing. **Exit** on the
@@ -47,7 +51,9 @@ Settings are in `%APPDATA%\PhosphorTools\config.json`.
 ## Adding another app
 
 Add one entry to `APPS` in [`phosphor/apps.py`](phosphor/apps.py): its name, GitHub repo, release zip
-name, `.exe` name and an 11x9 pixel icon. The app's releases need the same layout as the others
+name, `.exe` name, a pixel icon and its `%APPDATA%` settings folder (so the loading card knows where
+it opens). It gets a simple loading animation; for one of its own, add it to `ANIMATIONS` in
+[`phosphor/splash.py`](phosphor/splash.py). The app's releases need the same layout as the others
 (`<Name>-windows.zip` containing `<Name>/<Name>.exe`). The radial menu makes room automatically.
 
 ## Run from source / build

@@ -86,20 +86,38 @@ def work_area(tk_hwnd: int) -> tuple[int, int, int, int] | None:
     return r.left, r.top, r.right, r.bottom
 
 
+def monitor_area(x: int, y: int) -> tuple[int, int, int, int] | None:
+    """(left, top, right, bottom) of the usable area of the monitor at (or nearest to) a point."""
+    if not IS_WIN:
+        return None
+    user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    user32.MonitorFromPoint.restype = wintypes.HANDLE
+    mon = user32.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 2)  # MONITOR_DEFAULTTONEAREST
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    if not mon or not user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+        return None
+    r = mi.rcWork
+    return r.left, r.top, r.right, r.bottom
+
+
 def foreground(tk_hwnd: int) -> None:
     if IS_WIN:
         user32.SetForegroundWindow(_top(tk_hwnd))
 
 
-def set_overlay_styles(tk_hwnd: int, can_focus: bool = False) -> None:
+def set_overlay_styles(tk_hwnd: int, can_focus: bool = False, click_through: bool = False) -> None:
     """No taskbar button and, normally, clicks never steal focus from the game.
-    ``can_focus`` lifts that while the channel number is being typed."""
+    ``can_focus`` lifts that while the channel number is being typed; ``click_through``
+    lets the mouse reach whatever is underneath."""
     if not IS_WIN:
         return
     h = _top(tk_hwnd)
     ex = user32.GetWindowLongPtrW(h, GWL_EXSTYLE)
     ex |= WS_EX_TOOLWINDOW | WS_EX_LAYERED
     ex &= ~(WS_EX_APPWINDOW | WS_EX_TRANSPARENT)
+    if click_through:
+        ex |= WS_EX_TRANSPARENT
     if can_focus:
         ex &= ~WS_EX_NOACTIVATE
     else:

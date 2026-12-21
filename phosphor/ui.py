@@ -16,6 +16,7 @@ from . import installer, radial, themes, updater, winapi
 from .apps import APPS, AppSpec
 from .config import APP_NAME, Config, data_dir
 from .procs import HIDDEN, NOT_INSTALLED, STOPPED, VISIBLE, Manager
+from .splash import Splash
 from .version import VERSION
 
 ASSETS = Path(__file__).parent / "assets"
@@ -25,6 +26,8 @@ COLLAPSE_MS = 1600        # menu folds away this long after the mouse leaves it
 UPDATE_CHECK_MS = 3600 * 1000     # look for a newer launcher and newer apps hourly
 FRESH_SEC = 600                   # a click to start an app re-checks GitHub if the last look is older
 DRAG_PX = 5
+SLIDE_OPEN, SLIDE_CLOSE = 0.26, 0.20    # seconds for the apps to slide out of the hub, and back in
+SLIDE_MS = 15
 
 # hub icon: a ring of dots around a centre one, shaded like the app icons (see apps.py)
 HUB = ["....##....",
@@ -62,7 +65,18 @@ def _mix(a: str, b: str, t: float) -> str:
     return "#" + "".join(f"{round(int(a[i:i + 2], 16) * t + int(b[i:i + 2], 16) * (1 - t)):02X}" for i in (1, 3, 5))
 
 
+def _slide_at(t: float, i: int, n: int) -> float:
+    """How far out button i of n is (0..1) when the whole slide is at t (0..1): each one leaves a
+    moment after the last, quick at first and settling gently."""
+    lag = 0.3 * (i / (n - 1) if n > 1 else 0.0)
+    k = min(1.0, max(0.0, (t - lag) / 0.7))
+    return 1.0 - (1.0 - k) ** 3
+
+
 class App:
+    mix = staticmethod(_mix)
+    now = staticmethod(time.monotonic)
+
     def __init__(self) -> None:
         winapi.set_dpi_aware()
         self.cfg = Config()
@@ -75,6 +89,11 @@ class App:
         self.q: "queue.Queue[tuple]" = queue.Queue()
         self.expanded = False
         self.items: list[tuple[AppSpec, float, float]] = []   # app, centre x, centre y (canvas)
+        self.fan: list[tuple[AppSpec, float, float]] = []     # the same, where they end up
+        self.slide = 0.0                               # 0 = all inside the hub, 1 = fully out
+        self._slide_job = None
+        self._slide_t = 0.0
+        self.splashes: dict[str, Splash] = {}          # app id -> its loading card, while it starts
         self.hover: str | None = None                  # "hub" or an app id
         self._press = None                             # (x_root, y_root, target)
         self._dragging = False
@@ -196,18 +215,54 @@ class App:
     # ------------------------------------------------------------ layout
     def _layout(self) -> None:
         """Size and place the window: just the hub, or the hub plus the fanned-out apps."""
-        if self.expanded:
-            pts, _rad = radial.fan(self.hx, self.hy, len(APPS), self.item_r, self._area(), gap=self.px * 3)
+        if self.expanded or self.slide > 0:
+            gap = self.px * 2
+            pts, _rad = radial.fan(self.hx, self.hy, len(APPS), self.item_r, self._area(), gap=gap,
+                                   base_radius=self.hub_r + self.item_r + gap)
             l, t, r, b = radial.bbox(pts, self.item_r, (self.hx, self.hy), self.hub_r, pad=3)
-            self.items = [(app, x - l, y - t) for app, (x, y) in zip(APPS, pts)]
+            self.fan = [(app, x - l, y - t) for app, (x, y) in zip(APPS, pts)]
         else:
             pad = self.hub_r + 3
             l, t, r, b = self.hx - pad, self.hy - pad, self.hx + pad, self.hy + pad
-            self.items = []
+            self.fan = []
         self.ox, self.oy = l, t                  # window origin on screen
         self.root.geometry(f"{r - l}x{b - t}+{l}+{t}")
         self.canvas.configure(width=r - l, height=b - t)
+        self._place_items()
         self._render()
+
+    def _place_items(self) -> None:
+        """Put the buttons where they are right now in the slide."""
+        hx, hy = self._hub_xy()
+        n = len(self.fan)
+        self.items = []
+        for i, (app, x, y) in enumerate(self.fan):
+            k = _slide_at(self.slide, i, n)
+            if k > 0.02:
+                self.items.append((app, hx + (x - hx) * k, hy + (y - hy) * k))
+
+    def _slide_scale(self, app: AppSpec) -> float:
+        """Buttons start small enough to hide behind the hub and grow as they come out."""
+        i = next(i for i, f in enumerate(self.fan) if f[0].id == app.id)
+        return 0.6 + 0.4 * _slide_at(self.slide, i, len(self.fan))
+
+    def _slide_step(self) -> None:
+        self._slide_job = None
+        if self._closing:
+            return
+        now = time.monotonic()
+        dt, self._slide_t = min(0.05, now - self._slide_t), now      # a slow frame never skips the slide
+        if self.expanded:
+            self.slide = min(1.0, self.slide + dt / SLIDE_OPEN)
+        else:
+            self.slide = max(0.0, self.slide - dt / SLIDE_CLOSE)
+        if self.slide == 0.0:
+            self._layout()                       # all in: shrink the window back to the hub
+            return
+        self._place_items()
+        self._render()
+        if self.slide < 1.0 or not self.expanded:
+            self._slide_job = self.root.after(SLIDE_MS, self._slide_step)
 
     def _hub_xy(self) -> tuple[float, float]:
         return self.hx - self.ox, self.hy - self.oy
@@ -230,11 +285,11 @@ class App:
         p = px or self.px
         w, h = len(bitmap[0]) * p, len(bitmap) * p
         x0, y0 = round(cx - w / 2), round(cy - h / 2)
-        for row, start, length in _runs(bitmap, mark):
-            self.canvas.create_rectangle(x0 + start * p, y0 + row * p, x0 + (start + length) * p,
-                                         y0 + (row + 1) * p, fill=color, width=0, tags=("dyn",))
+        for row, start, length in _runs(bitmap, mark):      # (rounded: p isn't whole while the menu slides)
+            self.canvas.create_rectangle(x0 + round(start * p), y0 + round(row * p), x0 + round((start + length) * p),
+                                         y0 + round((row + 1) * p), fill=color, width=0, tags=("dyn",))
 
-    def _icon(self, bitmap, cx, cy, color, bg) -> None:
+    def _icon(self, bitmap, cx, cy, color, bg, px=None) -> None:
         """An icon with its shades (see apps.py). Glowing parts are the palette's red, or its
         highlight while the icon itself is red (an error), and dimmer while the app isn't installed."""
         th = self.th
@@ -242,7 +297,7 @@ class App:
         if color == th["dim"]:
             eye = _mix(eye, bg, 0.6)
         for mark, shade in (("#", color), ("o", _mix(color, bg, 0.62)), ("e", eye), ("g", _mix(eye, bg, 0.45))):
-            self._bitmap(bitmap, cx, cy, shade, mark=mark)
+            self._bitmap(bitmap, cx, cy, shade, px=px, mark=mark)
 
     def _render(self) -> None:
         if self._closing:
@@ -250,7 +305,8 @@ class App:
         c, th = self.canvas, self.th
         c.delete("dyn")
         now = time.monotonic()
-        # hub
+        self._render_apps(now)
+        # hub, last: the apps slide out from under it
         hx, hy = self._hub_xy()
         hov = self.hover == "hub"
         ring = th["warn"] if (self.update_rel or self.update_busy) else (th["fg"] if hov or self.expanded else th["dim"])
@@ -258,8 +314,13 @@ class App:
         any_visible = any(s == VISIBLE for s in self.states.values())
         self._icon(HUB, hx, hy, th["fg"] if (hov or any_visible or self.expanded) else th["mid"],
                    th["glow"] if hov else th["bg"])
-        # apps
+        self.tip.update()
+
+    def _render_apps(self, now: float) -> None:
+        c, th = self.canvas, self.th
+        moving = self.slide < 1.0
         for app, x, y in self.items:
+            scale = self._slide_scale(app) if moving else 1.0
             st = self.states.get(app.id, NOT_INSTALLED)
             hov = self.hover == app.id
             err = self.errors.get(app.id)
@@ -268,6 +329,8 @@ class App:
                 err = None
             if err:
                 ring, icon = th["late"], th["late"]
+            elif app.id in self.splashes:
+                ring, icon = th["warn"], th["fg"]
             elif app.id in self.installing:
                 ring, icon = th["dim"], th["mid"]
             elif st == VISIBLE:
@@ -280,9 +343,11 @@ class App:
                 ring, icon = th["dim"], th["dim"]
             if hov:
                 icon = th["fg"]
-            self._disc(x, y, self.item_r, ring, th["glow"], fill=th["glow"] if hov else None)
-            self._icon(app.icon, x, y, icon, th["glow"] if hov else th["bg"])
-            r = self.item_r
+            r = self.item_r * scale
+            self._disc(x, y, r, ring, th["glow"], fill=th["glow"] if hov else None)
+            self._icon(app.icon, x, y, icon, th["glow"] if hov else th["bg"], px=self.px * scale if moving else None)
+            if moving:                               # the small marks come on once it's in place
+                continue
             if app.id in self.installing:            # download progress around the rim
                 ext = -359.9 * max(0.02, self.installing[app.id])
                 c.create_arc(x - r, y - r, x + r, y + r, start=90, extent=ext, style="arc",
@@ -297,14 +362,13 @@ class App:
             elif st == HIDDEN:                        # hollow dot: running but tucked away
                 d = self.px
                 c.create_oval(x - d, y + r - 3 * d, x + d, y + r - d, outline=th["mid"], tags=("dyn",))
-        self.tip.update()
 
     # ------------------------------------------------------------- input
     def _target_at(self, x, y) -> str | None:
         hx, hy = self._hub_xy()
         if math.hypot(x - hx, y - hy) <= self.hub_r + 1:
             return "hub"
-        for app, ax, ay in self.items:
+        for app, ax, ay in self.items if self.expanded else ():      # (not while they slide back in)
             if math.hypot(x - ax, y - ay) <= self.item_r + 1:
                 return app.id
         return None
@@ -321,8 +385,7 @@ class App:
             return
         if not self._dragging:
             self._dragging = True
-            if self.expanded:
-                self.expanded = False
+            self.expanded, self.slide = False, 0.0       # moving: no time for the slide
             self.tip.hide()
         self.hx, self.hy = hx0 + e.x_root - x0, hy0 + e.y_root - y0
         self._layout()
@@ -371,22 +434,34 @@ class App:
             self.toggle_menu(False)
 
     def toggle_menu(self, open_: bool | None = None) -> None:
-        self.expanded = (not self.expanded) if open_ is None else open_
+        open_ = (not self.expanded) if open_ is None else open_
         self._cancel_collapse()
-        self._layout()
+        if open_ == self.expanded:
+            self._render()
+            return
+        self.expanded = open_
+        if open_ and self.slide == 0.0:
+            self._layout()                           # make room first, then slide out
+        self.tip.hide()
+        self._slide_t = time.monotonic()
+        if self._slide_job is None:                  # (else it's already moving: it just turns round)
+            self._slide_job = self.root.after(SLIDE_MS, self._slide_step)
 
     # ----------------------------------------------------------- actions
     def activate(self, app_id: str) -> None:
         """One click on an app: install it if needed, otherwise start / hide / show it."""
         app = next(a for a in APPS if a.id == app_id)
-        if app.id in self.installing:
+        if app.id in self.installing or app.id in self.splashes:     # already on its way
             return
         if not installer.installed(app):
+            self._show_splash(app)
             self._install(app, then_start=True)
             return
         self.mgr.scan()
-        if (self.cfg.get("update_apps", True) and self.mgr.state(app, True) == STOPPED
-                and app.id not in self.starting):
+        stopped = self.mgr.state(app, True) == STOPPED
+        if stopped:
+            self._show_splash(app)
+        if self.cfg.get("update_apps", True) and stopped and app.id not in self.starting:
             # about to start it: make sure it's the latest first (a quick look if ours is stale)
             if installer.needs_update(app, self.latest.get(app.id)):
                 self._update(app, then_start=True)
@@ -396,14 +471,52 @@ class App:
                 self._check_app(app, then_start=True)
                 self._render()
                 return
-        try:
-            did = self.mgr.toggle(app, installer.exe_path(app))
-        except OSError:
-            did = "failed"
-            self.errors[app.id] = ("COULDN'T START IT", time.monotonic() + 5)
-        if did in ("hidden", "shown"):
+        if stopped:
+            self._start(app, installer.exe_path(app))
+        elif self.mgr.toggle(app, installer.exe_path(app)) in ("hidden", "shown"):
             self.save()
         self.root.after(250, self._poll)
+        self._render()
+
+    def _start(self, app: AppSpec, exe) -> None:
+        try:
+            self.mgr.start(exe)
+        except OSError:
+            self.errors[app.id] = ("COULDN'T START IT", time.monotonic() + 5)
+            self._drop_splash(app.id)
+            return
+        if app.id in self.splashes:
+            self.splashes[app.id].started = time.monotonic()
+
+    # ------------------------------------------------------- loading cards
+    def _show_splash(self, app: AppSpec) -> None:
+        if app.id in self.splashes:
+            return
+        try:
+            self.splashes[app.id] = Splash(self, app)
+        except Exception:                            # a loading card must never stop an app from starting
+            self._log_exc(*sys.exc_info())
+
+    def _drop_splash(self, app_id: str) -> None:
+        s = self.splashes.get(app_id)
+        if s:
+            s.close()
+
+    def launch_stage(self, app: AppSpec) -> tuple[str, float | None]:
+        """What the loading card says, and how far along a download is (None: no way to tell)."""
+        if app.id in self.installing:
+            f = self.installing[app.id]
+            return f"{'UPDATING' if app.id in self.updating else 'INSTALLING'} {int(f * 100)}%", f
+        if app.id in self.starting:
+            return "CHECKING FOR UPDATES", None
+        return "STARTING...", None
+
+    def look(self, app: AppSpec) -> str:
+        self.mgr.scan()
+        return self.mgr.state(app, True)
+
+    def never_opened(self, app: AppSpec) -> None:
+        self.errors[app.id] = ("DIDN'T OPEN - TRY AGAIN", time.monotonic() + 8)
         self._render()
 
     # ----------------------------------------------------------- app updates
@@ -511,10 +624,7 @@ class App:
                     if installer.needs_update(app, rel):
                         self._update(app, then_start=True)
                     else:
-                        try:
-                            self.mgr.start(installer.exe_path(app))
-                        except OSError:
-                            self.errors[app_id] = ("COULDN'T START IT", time.monotonic() + 5)
+                        self._start(app, installer.exe_path(app))
                         self.root.after(250, self._poll)
             elif kind == "installed":
                 _k, app_id, exe, then_start = msg
@@ -522,10 +632,7 @@ class App:
                 self.updating.discard(app_id)
                 self.start_after.discard(app_id)
                 if then_start:
-                    try:
-                        self.mgr.start(exe)
-                    except OSError:
-                        self.errors[app_id] = ("COULDN'T START IT", time.monotonic() + 5)
+                    self._start(next(a for a in APPS if a.id == app_id), exe)
             elif kind == "install_failed":
                 self.installing.pop(msg[1], None)
                 if msg[1] in self.updating:            # the old copy is still there: carry on with it
@@ -533,11 +640,10 @@ class App:
                     self.errors[msg[1]] = (f"UPDATE FAILED: {msg[2]}"[:40], time.monotonic() + 8)
                     if msg[1] in self.start_after:
                         self.start_after.discard(msg[1])
-                        try:
-                            self.mgr.start(installer.exe_path(next(a for a in APPS if a.id == msg[1])))
-                        except OSError:
-                            pass
+                        app = next(a for a in APPS if a.id == msg[1])
+                        self._start(app, installer.exe_path(app))
                     continue
+                self._drop_splash(msg[1])
                 self.errors[msg[1]] = (msg[2], time.monotonic() + 8)
                 self.toggle_menu(True)
             elif kind == "checked":
@@ -801,6 +907,8 @@ class Tip:
             return a.name.upper(), f"{verb} {int(app.installing[a.id] * 100)}%", "warn"
         if a.id in app.starting:
             return a.name.upper(), "checking for updates...", "warn"
+        if a.id in app.splashes:
+            return a.name.upper(), "starting...", "warn"
         rel = app.latest.get(a.id)
         if st in (VISIBLE, HIDDEN) and installer.needs_update(a, rel) and app.cfg.get("update_apps", True):
             return a.name.upper(), f"{rel.tag} out - installs when you close it", "warn"
@@ -811,7 +919,7 @@ class Tip:
     def update(self) -> None:
         app = self.app
         target = next((a for a, _x, _y in app.items if a.id == app.hover), None)
-        if target is None or app._dragging:
+        if target is None or app._dragging or app.slide < 1.0:
             self.hide()
             return
         th = app.th
