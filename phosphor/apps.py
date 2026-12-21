@@ -2,7 +2,8 @@
 
 To add an app: append an AppSpec below. It needs a GitHub repo whose releases carry
 <Name>-windows.zip with <Name>/<Name>.exe inside (the layout every Phosphor app's build uses),
-and an 11x9 pixel icon ('#' = palette colour, '.' = empty). Nothing else in the launcher changes:
+and a pixel icon, 11 or 12 wide and 9 or 10 tall: '#' = palette colour, 'o' = the same colour in shade,
+'e' = glowing red, 'g' = the glow around it, '.' = empty. Nothing else in the launcher changes:
 the radial menu makes room for however many apps there are.
 """
 from __future__ import annotations
@@ -17,49 +18,52 @@ class AppSpec:
     repo: str          # GitHub "owner/repo" to install from
     asset: str         # release zip name
     exe: str           # program inside the zip
-    icon: tuple        # 11 x 9 pixel art
+    icon: tuple        # pixel art, see above
     blurb: str = ""    # one line, shown on hover
 
 
-_XP_ICON = (".........##",            # rising bars: EXP per hour
-            ".........##",
-            "......##.##",
-            "......##.##",
-            "...##.##.##",
-            "...##.##.##",
-            "##.##.##.##",
-            "##.##.##.##",
-            "###########")
+_XP_ICON = (".##.##.####.",          # "XP": EXP per hour (blank left column: the P is light on
+            # its right, so this half-pixel nudge makes it look centred)
+            ".##.##.##.##",
+            ".##.##.##.##",
+            "..###..##.##",
+            "..###..####.",
+            "..###..##...",
+            ".##.##.##...",
+            ".##.##.##...",
+            ".##.##.##...")
 
-_COUNT_ICON = ("###########",          # hourglass: respawn timers
-               ".#.......#.",
-               "..#.....#..",
-               "...#.#.#...",
-               ".....#.....",
-               "...#...#...",
-               "..#..#..#..",
-               ".#..###..#.",
-               "###########")
-
-_WATCH_ICON = ("###########",          # screen with a play button: stream viewer
-               "#.........#",
-               "#...#.....#",
-               "#...###...#",
-               "#...#####.#",
-               "#...###...#",
-               "#...#.....#",
+_COUNT_ICON = ("..#######..",          # skull with glowing eyes: boss timers
+               ".#########.",
                "###########",
+               "#.ee###ee.#",
+               "#.eeg#gee.#",
+               "##gg.#.gg##",
+               ".####.####.",
+               "...#####...",
+               "...#.#.#...")
+
+_WATCH_ICON = (".#########.",          # screen with a play button: stream viewer
+               "##.......#o",
+               "#..##.....o",
+               "#..####...o",
+               "#..######.o",
+               "#..##oo...o",
+               "#..oo.....o",
+               "##.......oo",
+               ".ooooooooo.",
                "...#####...")
 
-_LOOT_ICON = ("....###....",           # tied loot bag with a coin: kills & drops
-              ".....#.....",
-              "...#####...",
-              "..#.....#..",
-              ".#...#...#.",
-              "#...###...#",
-              "#....#....#",
-              "#.........#",
-              ".#########.")
+_LOOT_ICON = ("...##.##...",          # round, tied loot bag with a coin: kills & drops
+              "....ooo....",
+              "..######o..",
+              ".########o.",
+              "#####.###oo",
+              "####...##oo",
+              "#####.###oo",
+              "########ooo",
+              ".#####oooo.",
+              "..ooooooo..")
 
 APPS: list[AppSpec] = [
     AppSpec("xp", "Phosphor XP", "Codedheart/PhosphorXP", "PhosphorXP-windows.zip", "PhosphorXP.exe",

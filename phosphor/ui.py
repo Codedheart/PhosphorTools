@@ -26,16 +26,17 @@ UPDATE_CHECK_MS = 3600 * 1000     # look for a newer launcher and newer apps hou
 FRESH_SEC = 600                   # a click to start an app re-checks GitHub if the last look is older
 DRAG_PX = 5
 
-# 9x9 hub glyph: dots in a ring around a centre dot
-HUB = ["....#....",
-       ".........",
-       ".#.....#.",
-       ".........",
-       "#...#...#",
-       ".........",
-       ".#.....#.",
-       ".........",
-       "....#...."]
+# hub icon: a ring of dots around a centre one, shaded like the app icons (see apps.py)
+HUB = ["....##....",
+       ".##.#o.##.",
+       ".#o....#o.",
+       "....##....",
+       "##.####.##",
+       "#o.###o.#o",
+       "....oo....",
+       ".##....##.",
+       ".#o.##.#o.",
+       "....#o...."]
 DOWN = ["..#..",       # "click to install" marker
         "..#..",
         "#####",
@@ -54,6 +55,11 @@ def _runs(bitmap, mark="#"):
                 yield y, s, x - s
             else:
                 x += 1
+
+
+def _mix(a: str, b: str, t: float) -> str:
+    """Colour a blended into b; t = how much of a."""
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * t + int(b[i:i + 2], 16) * (1 - t)):02X}" for i in (1, 3, 5))
 
 
 class App:
@@ -220,13 +226,23 @@ class App:
         c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=ring, width=max(1, self.px // 2 + 1), tags=("dyn",))
         c.create_oval(cx - r + 3, cy - r + 3, cx + r - 3, cy + r - 3, outline=inner, tags=("dyn",))
 
-    def _bitmap(self, bitmap, cx, cy, color, px=None) -> None:
+    def _bitmap(self, bitmap, cx, cy, color, px=None, mark="#") -> None:
         p = px or self.px
         w, h = len(bitmap[0]) * p, len(bitmap) * p
         x0, y0 = round(cx - w / 2), round(cy - h / 2)
-        for row, start, length in _runs(bitmap):
-            self.canvas.create_rectangle(x0 + start * p, y0 + row * p, x0 + (start + length) * p - 1,
-                                         y0 + (row + 1) * p - 1, fill=color, width=0, tags=("dyn",))
+        for row, start, length in _runs(bitmap, mark):
+            self.canvas.create_rectangle(x0 + start * p, y0 + row * p, x0 + (start + length) * p,
+                                         y0 + (row + 1) * p, fill=color, width=0, tags=("dyn",))
+
+    def _icon(self, bitmap, cx, cy, color, bg) -> None:
+        """An icon with its shades (see apps.py). Glowing parts are the palette's red, or its
+        highlight while the icon itself is red (an error), and dimmer while the app isn't installed."""
+        th = self.th
+        eye = th["warn"] if color == th["late"] else th["late"]
+        if color == th["dim"]:
+            eye = _mix(eye, bg, 0.6)
+        for mark, shade in (("#", color), ("o", _mix(color, bg, 0.62)), ("e", eye), ("g", _mix(eye, bg, 0.45))):
+            self._bitmap(bitmap, cx, cy, shade, mark=mark)
 
     def _render(self) -> None:
         if self._closing:
@@ -240,7 +256,8 @@ class App:
         ring = th["warn"] if (self.update_rel or self.update_busy) else (th["fg"] if hov or self.expanded else th["dim"])
         self._disc(hx, hy, self.hub_r, ring, th["glow"], fill=th["glow"] if hov else None)
         any_visible = any(s == VISIBLE for s in self.states.values())
-        self._bitmap(HUB, hx, hy, th["fg"] if (hov or any_visible or self.expanded) else th["mid"])
+        self._icon(HUB, hx, hy, th["fg"] if (hov or any_visible or self.expanded) else th["mid"],
+                   th["glow"] if hov else th["bg"])
         # apps
         for app, x, y in self.items:
             st = self.states.get(app.id, NOT_INSTALLED)
@@ -264,7 +281,7 @@ class App:
             if hov:
                 icon = th["fg"]
             self._disc(x, y, self.item_r, ring, th["glow"], fill=th["glow"] if hov else None)
-            self._bitmap(app.icon, x, y, icon)
+            self._icon(app.icon, x, y, icon, th["glow"] if hov else th["bg"])
             r = self.item_r
             if app.id in self.installing:            # download progress around the rim
                 ext = -359.9 * max(0.02, self.installing[app.id])
