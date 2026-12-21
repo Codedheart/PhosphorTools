@@ -30,7 +30,8 @@ You don't need to download the apps separately: the launcher installs them.
 
 - While an app is starting, a small loading card shows where its window is about to open, in that
   app's own colors: XP's letters fill up, Count's skull wakes up, Watch tunes in through static and
-  coins drop into Loot's bag. It says whether it's checking for updates, downloading or starting,
+  coins drop into Loot's bag. (The launcher has one too: its dots fly out into place, right where the
+  circle is.) It says whether it's checking for updates, downloading or starting,
   and clicks go straight through it.
 - The menu folds away by itself a moment after the mouse leaves it.
 - A filled dot under an app means it's running; a hollow dot means it's running but hidden.

@@ -78,4 +78,17 @@ APPS: list[AppSpec] = [
             "PhosphorLoot.exe", _LOOT_ICON, "Kills & drops counter (beta)", "PhosphorLoot"),
 ]
 
+# the launcher itself: a ring of dots around a centre one. Not in APPS: it's the hub in the middle.
+TOOLS = AppSpec("tools", "Phosphor Tools", "Codedheart/PhosphorTools", "PhosphorTools-windows.zip",
+                "PhosphorTools.exe", ("....##....",
+                                      ".##.#o.##.",
+                                      ".#o....#o.",
+                                      "....##....",
+                                      "##.####.##",
+                                      "#o.###o.#o",
+                                      "....oo....",
+                                      ".##....##.",
+                                      ".#o.##.#o.",
+                                      "....#o...."), "", "PhosphorTools")
+
 BY_ID = {a.id: a for a in APPS}

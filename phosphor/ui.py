@@ -13,10 +13,10 @@ import webbrowser
 from pathlib import Path
 
 from . import installer, radial, themes, updater, winapi
-from .apps import APPS, AppSpec
+from .apps import APPS, TOOLS, AppSpec
 from .config import APP_NAME, Config, data_dir
 from .procs import HIDDEN, NOT_INSTALLED, STOPPED, VISIBLE, Manager
-from .splash import Splash
+from .splash import INTRO_FRAMES, Splash
 from .version import VERSION
 
 ASSETS = Path(__file__).parent / "assets"
@@ -29,17 +29,6 @@ DRAG_PX = 5
 SLIDE_OPEN, SLIDE_CLOSE = 0.26, 0.20    # seconds for the apps to slide out of the hub, and back in
 SLIDE_MS = 15
 
-# hub icon: a ring of dots around a centre one, shaded like the app icons (see apps.py)
-HUB = ["....##....",
-       ".##.#o.##.",
-       ".#o....#o.",
-       "....##....",
-       "##.####.##",
-       "#o.###o.#o",
-       "....oo....",
-       ".##....##.",
-       ".#o.##.#o.",
-       "....#o...."]
 DOWN = ["..#..",       # "click to install" marker
         "..#..",
         "#####",
@@ -111,6 +100,7 @@ class App:
         self.dialog = None
 
         self.root = tk.Tk()
+        self.root.withdraw()                           # shown once our own loading card has played
         self.root.report_callback_exception = self._log_exc
         self.root.title(APP_NAME)
         self.root.overrideredirect(True)
@@ -144,6 +134,9 @@ class App:
         self.root.after(3000, self._check_apps_loop)
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self._report_last_update()
+        self._show_splash(TOOLS, at=(self.hx, self.hy))
+        if TOOLS.id not in self.splashes:
+            self.root.deiconify()
 
     # ------------------------------------------------------------- setup
     def _after_mapped(self) -> None:
@@ -312,7 +305,7 @@ class App:
         ring = th["warn"] if (self.update_rel or self.update_busy) else (th["fg"] if hov or self.expanded else th["dim"])
         self._disc(hx, hy, self.hub_r, ring, th["glow"], fill=th["glow"] if hov else None)
         any_visible = any(s == VISIBLE for s in self.states.values())
-        self._icon(HUB, hx, hy, th["fg"] if (hov or any_visible or self.expanded) else th["mid"],
+        self._icon(TOOLS.icon, hx, hy, th["fg"] if (hov or any_visible or self.expanded) else th["mid"],
                    th["glow"] if hov else th["bg"])
         self.tip.update()
 
@@ -489,11 +482,11 @@ class App:
             self.splashes[app.id].started = time.monotonic()
 
     # ------------------------------------------------------- loading cards
-    def _show_splash(self, app: AppSpec) -> None:
+    def _show_splash(self, app: AppSpec, at: tuple[int, int] | None = None) -> None:
         if app.id in self.splashes:
             return
         try:
-            self.splashes[app.id] = Splash(self, app)
+            self.splashes[app.id] = Splash(self, app, at)
         except Exception:                            # a loading card must never stop an app from starting
             self._log_exc(*sys.exc_info())
 
@@ -512,6 +505,12 @@ class App:
         return "STARTING...", None
 
     def look(self, app: AppSpec) -> str:
+        """Has it opened yet? (Asked by its loading card.)"""
+        if app is TOOLS:                             # us: we're up, so just let the card finish
+            if self.splashes[app.id].f < INTRO_FRAMES:
+                return STOPPED
+            self.root.deiconify()                    # the hub takes over from the picture on the card
+            return VISIBLE
         self.mgr.scan()
         return self.mgr.state(app, True)
 

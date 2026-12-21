@@ -7,13 +7,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from phosphor import splash  # noqa: E402
-from phosphor.apps import APPS, BY_ID  # noqa: E402
+from phosphor.apps import APPS, BY_ID, TOOLS  # noqa: E402
 from phosphor.ui import _slide_at  # noqa: E402
 
 SCREEN = (0, 0, 1920, 1040)
 
 
-@pytest.mark.parametrize("app", APPS, ids=lambda a: a.id)
+@pytest.mark.parametrize("app", [*APPS, TOOLS], ids=lambda a: a.id)
 def test_every_frame_is_a_full_picture(app):
     for done in (None, 0.0, 0.4, 1.0):
         for f in range(200):
@@ -24,8 +24,9 @@ def test_every_frame_is_a_full_picture(app):
 
 
 def test_each_app_has_its_own_animation():
-    assert {a.id for a in APPS} <= set(splash.ANIMATIONS)
-    assert len({tuple(splash.frame(a, 12)) for a in APPS}) == len(APPS)
+    everything = [*APPS, TOOLS]
+    assert {a.id for a in everything} <= set(splash.ANIMATIONS)
+    assert len({tuple(splash.frame(a, 12)) for a in everything}) == len(everything)
 
 
 def test_skull_stays_in_one_piece_and_blinks():
@@ -62,6 +63,25 @@ def test_card_goes_where_the_app_will_open():
     assert splash.place(big, watch, 270, 80, 1.0) == (285, 360)
     assert splash.place(big, watch, 270, 80, 1.5) == (495, 560)
     assert splash.place({"x": None, "y": None}, watch, 270, 80, 1.0) is None
+
+
+def test_the_launchers_dots_fly_out_into_the_hub_picture():
+    def lit(f):
+        return sum(m != "." for row in splash.frame(TOOLS, f) for m in row)
+    whole = sum(m != "." for row in TOOLS.icon for m in row)
+    assert lit(0) == 12 and lit(splash.INTRO_FRAMES) == whole               # just the middle, then all of it
+    rows = splash.frame(TOOLS, splash.INTRO_FRAMES)
+    assert all((m != ".") == (rows[r + 2][c + 2] != ".") for r, row in enumerate(TOOLS.icon) for c, m in enumerate(row))
+
+
+@pytest.mark.parametrize("hub", [(960, 520), (60, 60), (1890, 60), (1700, 980), (400, 1000)])
+def test_the_launchers_card_puts_its_picture_on_the_hub(hub):
+    w, h, pic = 270, 80, (38, 38)
+    x, y, mirrored = splash.over_hub(hub, w, h, pic, SCREEN)
+    assert 0 <= x <= 1920 - w and 0 <= y <= 1040 - h
+    middle = x + (w - pic[0] if mirrored else pic[0])
+    assert abs(middle - hub[0]) <= 8 and abs(y + pic[1] - hub[1]) <= 2 or hub[0] > 1880 or hub[1] > 995
+    assert mirrored == (hub[0] > 1688)
 
 
 def test_card_stays_on_screen():

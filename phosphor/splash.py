@@ -8,6 +8,8 @@ colour palette, and each app has its own animation:
     Count  the skull's eyes light up, then it bobs and blinks
     Watch  the screen shows static, then the play button tunes in
     Loot   coins drop into the bag, which squashes a little at each one
+    Tools  the launcher's own: the dots fly out of the middle into their ring. Its card is placed so
+           the picture sits right on the hub, which is there when the card fades away
 
 The pictures are pixel art in the same marks as apps.py ('#' colour, 'o' shade, 'e' red, 'g' red
 glow) plus 'w' highlight and 'd' dim. Everything above class Splash is plain Python (no Tk).
@@ -30,6 +32,7 @@ FPS_MS = 40
 LOOK_EVERY = 4                # frames between checks for the app's window
 GIVE_UP_SEC = 30.0            # after starting it: no window by then means something's wrong
 FADE_FRAMES = 6
+INTRO_FRAMES = 32             # how long the launcher's own card stays: one time through
 BLOCKS = 16                   # segments in the loading bar
 _BLINK = (1, 2, 3, 3, 2)      # how far shut the skull's eyes are, frame by frame (3 = dark)
 
@@ -126,6 +129,27 @@ def _loot(icon, f: int, done: float | None) -> list[list[str]]:
     return g
 
 
+_RING = ((4, 0), (7, 1), (8, 4), (7, 7), (4, 8), (1, 7), (0, 4), (1, 1))      # the hub's dots, clockwise
+
+
+def _tools(icon, f: int, done: float | None) -> list[list[str]]:
+    g = _blank()
+    for i, (x, y) in enumerate(_RING):
+        k = (f - 4 - 2 * i) / 6                                          # each leaves just after the last
+        if k <= 0:
+            continue
+        if k < 1:
+            k = 1 - (1 - k) ** 2
+            _put(g, ("ww", "ww"), 2 + round(4 + (x - 4) * k), 2 + round(4 + (y - 4) * k))
+            continue
+        dot = [row[x:x + 2] for row in icon[y:y + 2]]
+        lit = 24 <= f < 28 or (f >= 28 and f // 2 % len(_RING) == i)     # all home: a flash, then a light goes round
+        _put(g, ("ww", "ww") if lit else dot, 2 + x, 2 + y)
+    middle = [row[3:7] for row in icon[3:7]]
+    _put(g, [r.replace("#", "d").replace("o", "d") for r in middle] if f < 3 else middle, 5, 5)
+    return g
+
+
 def _plain(icon, f: int, done: float | None) -> list[list[str]]:
     """For an app without an animation of its own: its icon, with a highlight sweeping across."""
     g = _blank()
@@ -137,7 +161,7 @@ def _plain(icon, f: int, done: float | None) -> list[list[str]]:
     return g
 
 
-ANIMATIONS = {"xp": _xp, "count": _count, "watch": _watch, "loot": _loot}
+ANIMATIONS = {"xp": _xp, "count": _count, "watch": _watch, "loot": _loot, "tools": _tools}
 
 
 def frame(app: AppSpec, f: int, done: float | None = None) -> list[str]:
@@ -180,6 +204,14 @@ def place(cfg: dict, app: AppSpec, w: int, h: int, scale: float) -> tuple[int, i
     return (int(x) if _num(x) else 80), (int(y) if _num(y) else 80)      # 80, 80: the overlays' first-run spot
 
 
+def over_hub(hub: tuple[int, int], w: int, h: int, pic: tuple[int, int], area) -> tuple[int, int, bool]:
+    """Where the launcher's own card goes: its picture's middle, ``pic`` in from the top left, right on
+    the hub. Returns (x, y, mirrored); mirrored = picture on the right, when there's no room that way."""
+    mirrored = hub[0] - pic[0] + w > area[2]
+    x = hub[0] - (w - pic[0] if mirrored else pic[0])
+    return (*keep_inside(x, hub[1] - pic[1], w, h, area), mirrored)
+
+
 def keep_inside(x: int, y: int, w: int, h: int, area) -> tuple[int, int]:
     l, t, r, b = area
     return max(l, min(x, r - w)), max(t, min(y, b - h))
@@ -187,13 +219,14 @@ def keep_inside(x: int, y: int, w: int, h: int, area) -> tuple[int, int]:
 
 # ---------------------------------------------------------------------- card
 class Splash:
-    def __init__(self, ui, app: AppSpec) -> None:
+    def __init__(self, ui, app: AppSpec, at: tuple[int, int] | None = None) -> None:
+        """at: a point to centre the picture on (the hub), instead of the app's saved position."""
         self.ui, self.app = ui, app
         self.f = 0
         self.started: float | None = None            # when the program itself was started
         self.fading = 0
         self.alive = True
-        cfg = saved(app)
+        cfg = {} if at else saved(app)
         self.th = themes.THEMES.get(str(cfg.get("theme")), ui.th)
         p = self.p = ui.px * 2                       # one art pixel
         lh1, lh2 = ui.f_mid.metrics("linespace"), ui.f_small.metrics("linespace")
@@ -209,8 +242,13 @@ class Splash:
         self.sy, self.by, self.bar_h = self.ty + lh1, self.ty + lh1 + lh2 + 3 * ui.px, bar_h
 
         scale = ui.root.winfo_fpixels("1i") / 96.0
-        spot = place(cfg, app, self.w, self.h, scale)
-        if spot is None:
+        spot = None if at else place(cfg, app, self.w, self.h, scale)
+        if at:
+            mid = pad + 7 * p                        # the hub picture is 10 wide, 2 in from the edge
+            *spot, mirrored = over_hub(at, self.w, self.h, (mid, mid), winapi.monitor_area(*at) or ui._area())
+            if mirrored:
+                self.ax, self.tx = self.w - 2 * mid + pad, 2 * pad
+        elif spot is None:
             l, t, r, b = ui._area()
             spot = (l + r - self.w) // 2, (t + b - self.h) // 2
         else:
