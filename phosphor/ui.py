@@ -168,6 +168,7 @@ class App:
             small, mid = 9, 10
         self.f_small = tkfont.Font(family=fam, size=small)
         self.f_mid = tkfont.Font(family=fam, size=mid)
+        self.f_menu = tkfont.Font(family=fam, size=min(mid, 17))     # palette menu: same size as the other apps
 
     def _metrics(self) -> None:
         lh = self.f_small.metrics("linespace")
@@ -212,7 +213,8 @@ class App:
             gap = self.px * 2
             pts, _rad = radial.fan(self.hx, self.hy, len(APPS), self.item_r, self._area(), gap=gap,
                                    base_radius=self.hub_r + self.item_r + gap)
-            l, t, r, b = radial.bbox(pts, self.item_r, (self.hx, self.hy), self.hub_r, pad=3)
+            l, t, r, b = radial.bbox(pts, self.item_r, (self.hx, self.hy), self.hub_r,
+                                    pad=self.px + 2)       # (room for the download badge)
             self.fan = [(app, x - l, y - t) for app, (x, y) in zip(APPS, pts)]
         else:
             pad = self.hub_r + 3
@@ -745,13 +747,13 @@ class App:
             sw = self._swatch(col)
             self._swatches.append(sw)
             sub.add_radiobutton(label=f" {name}  ", image=sw, compound="left", value=key, variable=tv,
-                                font=self.f_mid, background=col["bg"], foreground=col["fg"],
+                                font=self.f_menu, background=col["bg"], foreground=col["fg"],
                                 activebackground=col["glow"], activeforeground=col["fg"],
                                 selectcolor=col["fg"], command=lambda k=key: self.set_cfg("theme", k))
         return sub, tv
 
     def _swatch(self, col: dict) -> tk.PhotoImage:
-        h = max(12, self.f_mid.metrics("linespace") - 6)
+        h = max(12, self.f_menu.metrics("linespace") - 6)
         w = h * 3
         im = tk.PhotoImage(master=self.root, width=w, height=h)
         im.put(col["dim"], to=(0, 0, w, h))
