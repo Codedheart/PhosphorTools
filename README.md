@@ -3,11 +3,24 @@
 A small round launcher for the Phosphor apps, with the same CRT look and 18 color palettes.
 It sits on top of everything as one little circle. Click it and the apps fan out around it.
 
+<p align="center">
+  <a href="docs/demo.mp4"><img src="docs/demo.gif" width="800" alt="Demo of Phosphor Tools: the circle opens a menu of apps, and a click installs, starts or hides one"></a>
+  <br>
+  <a href="docs/demo.mp4">Watch it in full quality</a>
+</p>
+
 | App | What it is |
 |---|---|
-| **Phosphor XP** | EXP / hour overlay |
-| **Phosphor Count** | Boss respawn timers |
-| **PhosphorWatch** | Twitch stream viewer |
+| **[Phosphor XP](https://github.com/Codedheart/PhosphorXP)** | EXP / hour overlay |
+| **[Phosphor Count](https://github.com/Codedheart/PhosphorCount)** | Boss respawn timers |
+| **[Phosphor Loot](https://github.com/Codedheart/PhosphorLoot)** (beta) | Kill, drop and meso counter |
+| **[PhosphorWatch](https://github.com/Codedheart/PhosphorWatch)** | Twitch, YouTube, Netflix, Hulu and Plex in a window |
+
+All five in one video:
+
+<p align="center">
+  <a href="docs/suite.mp4"><img src="docs/suite.png" width="800" alt="Watch the full tour of Phosphor Tools, XP, Count, Loot and Watch (2 minutes 20 seconds)"></a>
+</p>
 
 ## Download (no Python needed)
 
@@ -17,6 +30,12 @@ own (Documents or the Desktop), and double-click **`PhosphorTools.exe`**. If Win
 "Windows protected your PC", click **More info**, then **Run anyway**.
 
 You don't need to download the apps separately: the launcher installs them.
+
+## At a glance
+
+<p align="center">
+  <a href="docs/infographic.png"><img src="docs/infographic.png" width="640" alt="What the dots and arrows on the Phosphor Tools circles mean, how to use the menu, and how updates work. The same information is written out below."></a>
+</p>
 
 ## Using it
 
