@@ -15,7 +15,8 @@ A small circle appears. Click it and the apps fan out around it:
 
   Phosphor XP      EXP / hour overlay
   Phosphor Count   boss respawn timers
-  PhosphorWatch    Twitch stream viewer
+  Phosphor Loot    kill, drop and meso counter (beta)
+  PhosphorWatch    Twitch, YouTube, Netflix, Hulu and Plex
 
 Click an app to install it (first time only), start it, hide it, or
 show it again. Hiding doesn't close it. Drag the circle anywhere;

@@ -1,6 +1,6 @@
 @echo off
 rem ============================================================================
-rem  Builds a share-ready copy of Phosphor Tools that needs NO Python:
+rem  Builds a share-ready copy of Phosphor Tools:
 rem     PhosphorTools-windows.zip   ->  friends unzip it and run PhosphorTools.exe
 rem  Only the person building needs Python (3.10+). Run this on Windows.
 rem ============================================================================
@@ -57,7 +57,7 @@ powershell -NoProfile -Command "Compress-Archive -Path 'dist\PhosphorTools' -Des
 
 echo.
 echo  Done!  Send your friends:  %CD%\PhosphorTools-windows.zip
-echo  (They unzip it and double-click PhosphorTools\PhosphorTools.exe - no Python needed.)
+echo  (They unzip it and double-click PhosphorTools\PhosphorTools.exe.)
 echo.
 explorer /select,"%CD%\PhosphorTools-windows.zip"
 pause
